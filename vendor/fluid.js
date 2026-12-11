@@ -1477,6 +1477,17 @@ function correctRadius (radius) {
     return radius;
 }
 
+window.addEventListener('touchstart', e => {
+    if (reducedMotion.matches || contextLost || document.hidden) return;
+    const touch = e.changedTouches[0];
+    if (!touch) return;
+    const x = scaleByPixelRatio(touch.clientX) / canvas.width;
+    const y = 1.0 - scaleByPixelRatio(touch.clientY) / canvas.height;
+    splat(x, y, 0, 0, generateColor());
+    lastInteraction = performance.now();
+    wake();
+}, { passive: true });
+    
 window.addEventListener('pointerdown', e => {
     if (reducedMotion.matches || !e.isPrimary) return;
     updatePointerDownData(pointers[0], e.pointerId, scaleByPixelRatio(e.clientX), scaleByPixelRatio(e.clientY));
