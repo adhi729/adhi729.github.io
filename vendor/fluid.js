@@ -1477,24 +1477,45 @@ function correctRadius (radius) {
     return radius;
 }
 
+const touchPointer = new pointerPrototype();
+pointers.push(touchPointer);
+
 window.addEventListener('touchstart', e => {
-    if (reducedMotion.matches || contextLost || document.hidden) return;
+    if (reducedMotion.matches || contextLost || document.hidden || touchPointer.down) return;
     const touch = e.changedTouches[0];
     if (!touch) return;
-    const x = scaleByPixelRatio(touch.clientX) / canvas.width;
-    const y = 1.0 - scaleByPixelRatio(touch.clientY) / canvas.height;
-    splat(x, y, 0, 0, generateColor());
+    updatePointerDownData(touchPointer, touch.identifier, scaleByPixelRatio(touch.clientX), scaleByPixelRatio(touch.clientY));
+    splat(touchPointer.texcoordX, touchPointer.texcoordY, 0, 0, touchPointer.color);
     lastInteraction = performance.now();
     wake();
 }, { passive: true });
-    
+
+window.addEventListener('touchmove', e => {
+    if (reducedMotion.matches || contextLost || document.hidden || !touchPointer.down) return;
+    const touch = Array.from(e.changedTouches).find(item => item.identifier === touchPointer.id);
+    if (!touch) return;
+    updatePointerMoveData(touchPointer, scaleByPixelRatio(touch.clientX), scaleByPixelRatio(touch.clientY));
+    if (touchPointer.moved) {
+        lastInteraction = performance.now();
+        wake();
+    }
+}, { passive: true });
+
+function endTouch (e) {
+    if (Array.from(e.changedTouches).some(touch => touch.identifier === touchPointer.id))
+        updatePointerUpData(touchPointer);
+}
+
+window.addEventListener('touchend', endTouch, { passive: true });
+window.addEventListener('touchcancel', endTouch, { passive: true });
+
 window.addEventListener('pointerdown', e => {
-    if (reducedMotion.matches || !e.isPrimary) return;
+    if (reducedMotion.matches || !e.isPrimary || e.pointerType === 'touch') return;
     updatePointerDownData(pointers[0], e.pointerId, scaleByPixelRatio(e.clientX), scaleByPixelRatio(e.clientY));
 }, { passive: true });
 
 window.addEventListener('pointermove', e => {
-    if (reducedMotion.matches || !e.isPrimary) return;
+    if (reducedMotion.matches || !e.isPrimary || e.pointerType === 'touch') return;
     const pointer = pointers[0];
     const x = scaleByPixelRatio(e.clientX);
     const y = scaleByPixelRatio(e.clientY);
@@ -1510,16 +1531,22 @@ window.addEventListener('pointermove', e => {
 }, { passive: true });
 
 window.addEventListener('pointerup', e => {
-    if (e.pointerType !== 'mouse') updatePointerUpData(pointers[0]);
+    if (e.pointerType !== 'mouse' && e.pointerType !== 'touch') updatePointerUpData(pointers[0]);
 }, { passive: true });
-window.addEventListener('pointercancel', () => updatePointerUpData(pointers[0]), { passive: true });
-window.addEventListener('blur', () => updatePointerUpData(pointers[0]));
+window.addEventListener('pointercancel', e => {
+    if (e.pointerType !== 'touch') updatePointerUpData(pointers[0]);
+}, { passive: true });
+window.addEventListener('blur', () => {
+    updatePointerUpData(pointers[0]);
+    updatePointerUpData(touchPointer);
+});
 window.addEventListener('resize', wake, { passive: true });
 document.addEventListener('visibilitychange', () => {
     if (document.hidden) {
         cancelAnimationFrame(animationFrame);
         animationFrame = 0;
         updatePointerUpData(pointers[0]);
+        updatePointerUpData(touchPointer);
     } else if (lastInteraction && performance.now() - lastInteraction < 6000) {
         wake();
     } else if (lastInteraction && !contextLost) {
@@ -1532,6 +1559,7 @@ reducedMotion.addEventListener('change', () => {
     cancelAnimationFrame(animationFrame);
     animationFrame = 0;
     updatePointerUpData(pointers[0]);
+    updatePointerUpData(touchPointer);
     clearSimulation();
     lastInteraction = 0;
 });
